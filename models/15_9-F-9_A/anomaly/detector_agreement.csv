@@ -1,0 +1,7 @@
+detector_a,detector_b,rate_a,rate_b,both,jaccard,expected_by_chance
+iforest,ae,0.0,0.0,0,0.0,0.0
+iforest,spc,0.0,0.0005,6,0.069,0.0
+iforest,stuck_pipe,0.0,0.0,0,0.0,0.0
+ae,spc,0.0,0.0005,0,0.0,0.0
+ae,stuck_pipe,0.0,0.0,0,0.0,0.0
+spc,stuck_pipe,0.0005,0.0,0,0.0,0.0

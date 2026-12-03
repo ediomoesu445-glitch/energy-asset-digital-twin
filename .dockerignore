@@ -1,0 +1,34 @@
+# The dataset is ~416 MB and non-commercial licensed. It is mounted at run
+# time, never baked into an image that might be pushed to a registry.
+data/
+models/
+notebooks/figs/
+
+.git/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+htmlcov/
+.coverage
+.coverage.*
+
+.env
+.env.*
+*.pem
+*.key
+
+*.log
+logs/
+scratch/
+tmp/
+
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
