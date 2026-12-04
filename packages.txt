@@ -1,0 +1,13 @@
+# apt packages for Streamlit Community Cloud, which detects this file only at
+# the repository root (unlike the Python requirements, which it looks for next
+# to the entrypoint first). One package name per line; the platform is Debian.
+#
+# libgomp1 is the GNU OpenMP runtime. scikit-learn's manylinux wheels link
+# against libgomp.so.1 dynamically rather than bundling it, and the dashboard
+# imports sklearn at module scope through src/anomaly/isolation.py and
+# src/features/scaling.py. Most Debian images already carry it, so this is
+# usually a no-op - it is listed because the failure mode when it is absent is
+# an ImportError at startup that reads like a code fault and costs a whole
+# deploy cycle to diagnose. The project's own Dockerfile installs it for the
+# same reason.
+libgomp1

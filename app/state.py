@@ -238,11 +238,23 @@ def _read_drilling_grid(bin_size: str, well_id: str, mtime: float) -> pd.DataFra
     the first render path blocked first paint for over a minute, which is why
     the drilling stream is also built lazily - see ``ensure_drilling``.
     """
+    return resample_drilling_grid(get_settings(), bin_size, well_id)
+
+
+def resample_drilling_grid(
+    settings: Settings, bin_size: str, well_id: str
+) -> pd.DataFrame:
+    """Resample the warehouse drilling log onto a regular grid.
+
+    Deliberately outside the cached wrapper, so the bundle builder can produce
+    exactly the frame the dashboard would have computed itself - see
+    ``scripts/build_serve_bundle.py``. Two implementations would mean a shipped
+    grid could stop matching what the app expects, so there is only this one.
+    """
     from src.anomaly.features import build_features, load_drilling_frame
     from src.ingestion.warehouse import connect
     from src.streaming.tick import WELL_COLUMN
 
-    settings = get_settings()
     con = connect(settings, read_only=True)
     try:
         raw = load_drilling_frame(con)
@@ -254,9 +266,38 @@ def _read_drilling_grid(bin_size: str, well_id: str, mtime: float) -> pd.DataFra
     return frame
 
 
+def drilling_grid_path(settings: Settings, bin_size: str) -> Path:
+    """Where a precomputed drilling grid lives, when one has been built.
+
+    The resample is deterministic, so a deployment can ship its result rather
+    than redo it on every cold start. ``scripts/build_serve_bundle.py`` writes
+    this file, and serving it is what makes the dashboard viable on a small
+    host: loading 419,747 raw rows in order to resample them does not fit a
+    sub-gigabyte memory budget.
+    """
+    return settings.paths.processed_dir / f"drilling_grid_{bin_size}.parquet"
+
+
+@st.cache_data(show_spinner="Loading the drilling grid...")
+def _read_stored_drilling_grid(path: str, mtime: float) -> pd.DataFrame:
+    """A grid written by the bundle builder, read instead of resampling."""
+    frame = pd.read_parquet(path)
+    if "timestamp" in frame.columns:
+        frame["timestamp"] = pd.to_datetime(frame["timestamp"], errors="coerce")
+    return frame
+
+
 def load_drilling_grid(bin_size: str, well_id: str) -> pd.DataFrame:
-    """Resampled drilling log, re-read when the warehouse is rebuilt."""
-    return _read_drilling_grid(bin_size, well_id, _stamp(get_settings().paths.warehouse))
+    """Resampled drilling log, from the stored grid when there is one.
+
+    Falls back to resampling the warehouse, so a fresh clone and ordinary
+    local development keep working with no bundle present.
+    """
+    settings = get_settings()
+    stored = drilling_grid_path(settings, bin_size)
+    if stored.is_file():
+        return _read_stored_drilling_grid(str(stored), _stamp(stored))
+    return _read_drilling_grid(bin_size, well_id, _stamp(settings.paths.warehouse))
 
 
 @st.cache_data(show_spinner="Loading anomaly scores...")
@@ -372,7 +413,9 @@ class DashboardState:
 
         Deferred deliberately: resampling the log costs about a minute, and
         paying it before the field overview can paint made the whole dashboard
-        look broken on load.
+        look broken on load. Where a precomputed grid has been shipped the
+        cost is only a parquet read, but the frame is still large enough that
+        the deferral earns its keep.
         """
         if self.drilling_engine is None:
             frame = load_drilling_grid(DRILLING_BIN_RULE, DRILLING_WELL)

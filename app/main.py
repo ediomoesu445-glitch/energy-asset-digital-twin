@@ -27,10 +27,12 @@ import streamlit as st  # noqa: E402
 from app import panels  # noqa: E402
 from app.state import (  # noqa: E402
     DAY_PER_SECOND,
+    DRILLING_BIN_RULE,
     HOUR_PER_SECOND,
     PRODUCERS,
     SPEED_PRESETS,
     DashboardState,
+    drilling_grid_path,
     get_state,
     reset_state,
 )
@@ -105,10 +107,14 @@ def sidebar(state: DashboardState) -> dict:
 
     if not state.drilling_ready:
         # Resampling 419,747 rows takes about a minute, so it is not paid until
-        # someone actually wants the drilling stream.
+        # someone actually wants the drilling stream. A deployment ships the
+        # grid ready-resampled, and then this is only a parquet read, so the
+        # caption should not threaten a wait that will not happen.
+        stored = drilling_grid_path(state.settings, DRILLING_BIN_RULE).is_file()
+        cost = "a moment" if stored else "one-off, ~1 min"
         st.sidebar.caption(
             "Drilling stream not loaded. Open the **Live drilling** panel, or "
-            "load it here (one-off, ~1 min)."
+            f"load it here ({cost})."
         )
         if st.sidebar.button("Load drilling stream", width="stretch"):
             state.ensure_drilling()
@@ -197,6 +203,33 @@ def render(state: DashboardState, options: dict) -> None:
         panels.kpi_panel(state, options["well_id"])
 
 
+def _bootstrap() -> None:
+    """Make sure the artefacts exist before anything tries to read them.
+
+    A local run already has them, so this returns at once and touches no
+    network. A deployed clone has neither ``data/`` nor fitted ``models/``,
+    because both are gitignored and the dataset is not committed, so the serve
+    bundle is fetched once - see ``app/bootstrap.py``.
+    """
+    from app.bootstrap import SKIPPED, ensure_artefacts
+
+    try:
+        status = ensure_artefacts()
+    except Exception as error:
+        # Surfaced rather than swallowed: with no artefacts nothing renders,
+        # and a blank dashboard with no explanation reads as a code fault.
+        st.error(
+            "**Could not prepare the data bundle.**\n\n"
+            f"```\n{error}\n```\n\n"
+            "Check `VOLVE_BUNDLE_URL` and `VOLVE_BUNDLE_SHA256` in this app's "
+            "secrets; `app/bootstrap.py` documents both."
+        )
+        st.stop()
+
+    if status != SKIPPED:
+        st.caption(f"Data bundle: {status}")
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Volve Digital Twin",
@@ -204,6 +237,9 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
+    # Before anything reads the warehouse: a deployed clone starts empty.
+    _bootstrap()
+
     state = get_state(
         production_speed=DAY_PER_SECOND, drilling_speed=HOUR_PER_SECOND
     )

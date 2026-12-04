@@ -30,8 +30,12 @@ affiliated with, endorsed by, or sponsored by Equinor or the Volve licence
 partners. Refer to Equinor's published licence terms for the authoritative
 conditions of use.
 
-**No dataset files are redistributed here.** `data/` is gitignored in full, the
-Docker image excludes it, and the two source files are mounted at run time.
+**No dataset files are redistributed in this repository.** `data/` is gitignored
+in full, the Docker image excludes it, and the two source files are mounted at
+run time. One deliberate exception sits outside the repository: the serve
+bundle described under [Deploying to Streamlit Community Cloud](#deploying-to-streamlit-community-cloud)
+carries Volve-derived tables, so publishing a live demo is redistribution and
+Equinor's non-commercial terms govern it.
 
 **The code here is MIT-licensed**; see [`LICENSE`](LICENSE). The MIT terms
 cover this repository's own source only. They do not extend to the Volve
@@ -163,6 +167,61 @@ docker compose up --build
 `ingest` builds the warehouse, then `dashboard` serves on
 <http://localhost:8502>. The dataset is bind-mounted read-only and never baked
 into the image.
+
+### Deploying to Streamlit Community Cloud
+
+The dashboard is a read path. It never fits or runs a model, so a deployed copy
+needs neither the 416 MB of raw exports nor the fitted models, only a 7 MB
+bundle built from them.
+
+1. Build the bundle locally, with the warehouse already ingested:
+
+   ```bash
+   python scripts/build_serve_bundle.py
+   ```
+
+   This writes `dist/serve-bundle.zip`: the warehouse's small tables, the
+   drilling log already resampled to its 163,928 bins, and the saved forecast
+   and anomaly artefacts. It prints each member's SHA-256. On this dataset the
+   134.3 MB warehouse becomes a 7.0 MB archive, 10.0 MB unpacked.
+
+2. Attach the archive to a GitHub Release. It cannot be committed, because the
+   warehouse is past GitHub's 100 MB per-file limit and hard rule 1 keeps
+   `data/` out of the repository altogether. Release assets are not commits.
+
+3. Point the app at it, under **Manage app -> Secrets**:
+
+   ```toml
+   VOLVE_BUNDLE_URL = "https://github.com/OWNER/REPO/releases/download/TAG/serve-bundle.zip"
+   VOLVE_BUNDLE_SHA256 = "the archive sha256"
+   ```
+
+4. Deploy with `app/main.py` as the entrypoint.
+
+[`app/bootstrap.py`](app/bootstrap.py) unpacks the bundle on first run, and
+does nothing on later runs or locally where the artefacts already exist.
+`VOLVE_BUNDLE_SHA256` is optional, and worth setting anyway: it is the only
+thing that makes the download tamper-evident.
+
+**Why the dependencies differ.** Community Cloud searches the entrypoint's
+directory before the repository root, so the deploy installs
+[`app/requirements.txt`](app/requirements.txt), which holds only what the
+dashboard imports at module scope. The root `requirements.txt` stays the full
+training and test set. torch, keras, prophet and statsmodels never appear on
+the serve path, and the documented memory ceiling starts at 690 MB, which the
+full set does not fit.
+
+**Shipping the grid is what makes this viable.** Resampling 419,747 drilling
+rows costs about a minute and more memory than that floor allows, and a host
+that sleeps would pay it again on every wake. The resample is deterministic, so
+the bundle carries its result: `load_drilling_grid` reads the stored parquet
+when it exists and falls back to resampling when it does not, which is why
+local development is unaffected.
+
+> **Licence.** The bundle holds Volve-derived tables, so publishing one is
+> redistribution under Equinor's non-commercial terms. Attribute Equinor and
+> the Volve licence partners on the deployed app and keep it non-commercial.
+> The bundle excludes `data/raw`, so the source exports are never republished.
 
 ---
 
