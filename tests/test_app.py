@@ -740,3 +740,174 @@ def test_the_capture_script_can_produce_each_figure_alone() -> None:
     for figure in ("field", "drilling"):
         assert f'"{figure}"' in source
     assert "choices=" in source, "the figure selector should reject typos"
+
+
+# ==========================================================================
+# The panel reports the model the pipeline chose, not a hardcoded one
+# ==========================================================================
+
+
+def _manifest(best_one_step, **one_step):
+    """A manifest shaped like the real ones, with only what the panel reads."""
+    table = {
+        "persistence": {"R2": 0.909, "MAE": 22.0, "RMSE": 30.0,
+                        "skill_vs_persistence": 0.0},
+    }
+    table.update(one_step)
+    return {
+        "well_id": "15/9-F-test",
+        "split_date": "2016-01-29",
+        "best_one_step": best_one_step,
+        "best_multi_step": None,
+        "metrics": {"one_step": table, "multi_step": {}},
+    }
+
+
+def test_selected_model_returns_the_manifests_own_choice() -> None:
+    """Not xgboost by assumption: 15/9-F-14's best one-step model is the LSTM,
+    and reading a hardcoded key reported the wrong model's metrics."""
+    pytest.importorskip("streamlit")
+    from app.panels import selected_model
+
+    manifest = _manifest(
+        "lstm",
+        lstm={"R2": 0.916, "MAE": 9.9, "skill_vs_persistence": 0.009},
+        xgboost={"R2": -4.074, "MAE": 401.1, "skill_vs_persistence": -54.8},
+    )
+    best, metrics, baseline = selected_model(manifest, "one_step")
+
+    assert best == "lstm"
+    assert metrics["R2"] == pytest.approx(0.916)
+    assert baseline["R2"] == pytest.approx(0.909)
+
+
+def test_selected_model_reports_no_winner_rather_than_the_least_bad() -> None:
+    """15/9-F-11: every challenger loses to persistence, so ``_best`` records
+    None. The panel must not dig out a rejected model and print its R2."""
+    pytest.importorskip("streamlit")
+    from app.panels import selected_model
+
+    manifest = _manifest(
+        None,
+        lstm={"R2": 0.882, "skill_vs_persistence": -0.303},
+        xgboost={"R2": -4.074, "skill_vs_persistence": -54.824},
+    )
+    best, metrics, baseline = selected_model(manifest, "one_step")
+
+    assert best is None
+    assert metrics == {}, "a rejected model's metrics must not be surfaced"
+    assert baseline["R2"] == pytest.approx(0.909)
+
+
+def test_selected_model_handles_a_manifest_with_no_metrics() -> None:
+    pytest.importorskip("streamlit")
+    from app.panels import selected_model
+
+    for manifest in ({}, {"metrics": {}}, {"metrics": {"one_step": {}}}):
+        assert selected_model(manifest, "one_step") == (None, {}, {})
+
+
+def test_selected_model_knows_each_regimes_baseline() -> None:
+    """One-step is scored against persistence, multi-step against a flat
+    line, and mixing them up silently reads a missing key."""
+    pytest.importorskip("streamlit")
+    from app.panels import BASELINES, selected_model
+
+    assert BASELINES == {"one_step": "persistence", "multi_step": "last_value"}
+
+    manifest = {
+        "best_multi_step": "arima",
+        "metrics": {
+            "multi_step": {
+                "arima": {"R2": 0.647, "skill_vs_last_value": 0.006},
+                "last_value": {"R2": 0.6, "skill_vs_last_value": 0.0},
+            }
+        },
+    }
+    best, metrics, baseline = selected_model(manifest, "multi_step")
+    assert best == "arima"
+    assert metrics["skill_vs_last_value"] == pytest.approx(0.006)
+    assert baseline["R2"] == pytest.approx(0.6)
+
+
+def test_the_panel_no_longer_hardcodes_a_model_or_a_baseline_score() -> None:
+    """The regression this replaces: a literal "xgboost" key and a literal
+    persistence R2 in the tooltip, both shown on all five wells."""
+    source = (ROOT / "app" / "panels.py").read_text(encoding="utf-8")
+    assert '.get("xgboost"' not in source
+    assert "0.880" not in source, "the baseline R2 belongs to one well only"
+    assert "did not beat a\n            flat line" not in source
+    assert "did not beat a " not in source
+
+
+# ==========================================================================
+# A forecast chart plots one model, not all five
+# ==========================================================================
+
+
+def _multi_model_predictions() -> pd.DataFrame:
+    """Shaped like the real parquet: every candidate, five rows per date."""
+    dates = pd.date_range("2016-01-29", periods=4, freq="D")
+    rows = []
+    for name, offset in (
+        ("persistence", 0), ("arps", 17), ("prophet", 120),
+        ("xgboost", 34), ("lstm", -9),
+    ):
+        for day, date in enumerate(dates):
+            rows.append(
+                {DATE: date, "model": name, "regime": "one_step",
+                 "y_true": 1000 + day, "y_pred": 1000 + day + offset}
+            )
+    return pd.DataFrame(rows)
+
+
+def test_forecast_chart_refuses_a_frame_holding_several_models() -> None:
+    """The regression: 233 test days x 5 models went in as one series, so the
+    "forecast" line sawtoothed between five models on every date while the
+    legend named only XGBoost."""
+    frame = _multi_model_predictions()
+    assert frame.groupby(DATE).size().max() == 5
+
+    with pytest.raises(ValueError, match="several models"):
+        charts.forecast_chart(pd.DataFrame(), frame, "15/9-F-11")
+
+
+def test_residual_chart_refuses_a_frame_holding_several_models() -> None:
+    with pytest.raises(ValueError, match="several models"):
+        charts.residual_chart(_multi_model_predictions())
+
+
+def test_a_narrowed_frame_draws_one_clean_series() -> None:
+    frame = _multi_model_predictions()
+    one = frame[frame["model"] == "lstm"]
+
+    figure = charts.forecast_chart(pd.DataFrame(), one, "15/9-F-11",
+                                   model_label="lstm")
+
+    traces = [t for t in figure.data if t.name and "forecast" in t.name]
+    assert len(traces) == 1
+    assert traces[0].name == "forecast (lstm, 1-step)"
+    assert len(traces[0].y) == 4, "one point per date, not five"
+
+
+def test_the_legend_names_the_model_it_was_given() -> None:
+    """Not a hardcoded XGBoost: 15/9-F-14's best one-step model is the LSTM,
+    and 15/9-F-11 has none at all."""
+    frame = _multi_model_predictions()
+    one = frame[frame["model"] == "persistence"]
+
+    named = charts.forecast_chart(pd.DataFrame(), one, "W",
+                                  model_label="persistence (baseline)")
+    assert any("persistence (baseline)" in (t.name or "") for t in named.data)
+
+    generic = charts.forecast_chart(pd.DataFrame(), one, "W")
+    assert any(t.name == "forecast (1-step)" for t in generic.data)
+    assert not any("XGBoost" in (t.name or "") for t in generic.data)
+
+
+def test_charts_name_no_model_of_their_own() -> None:
+    source = (ROOT / "app" / "charts.py").read_text(encoding="utf-8")
+    for name in ("XGBoost", "xgboost", "Prophet", "LSTM"):
+        assert f'"{name}' not in source, (
+            f"{name} is hardcoded in a chart label; the model varies per well"
+        )

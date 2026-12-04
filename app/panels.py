@@ -105,18 +105,43 @@ def field_overview(state: DashboardState) -> None:
 # --------------------------------------------------------------------------
 
 
+#: The naive baseline each regime is scored against, matching the ``_best``
+#: calls in :mod:`src.forecasting.pipeline`.
+BASELINES = {"one_step": "persistence", "multi_step": "last_value"}
+
+
+def selected_model(
+    manifest: dict, regime: str
+) -> tuple[str | None, dict[str, float], dict[str, float]]:
+    """The model the pipeline chose for ``regime``, its metrics, the baseline's.
+
+    The name is read from ``best_<regime>`` rather than re-ranked here, so the
+    panel reports whatever the pipeline actually settled on. It is ``None``
+    when no candidate beat the baseline, which is a finding rather than a
+    missing artefact: ``_best`` in :mod:`src.forecasting.pipeline` returns
+    ``None`` on purpose so the record can say "nothing worked here" instead of
+    endorsing the least bad model.
+    """
+    table = (manifest.get("metrics") or {}).get(regime) or {}
+    baseline = table.get(BASELINES[regime]) or {}
+    best = manifest.get(f"best_{regime}") or None
+    metrics = (table.get(best) or {}) if best else {}
+    return best, metrics, baseline
+
+
 def production_panel(state: DashboardState, well_id: str) -> None:
     st.subheader(f"Production - {well_id}")
     history = _well_history(well_id)
     paths = forecast_paths(state.settings, well_id)
 
     predictions = None
-    metrics: dict[str, float] = {}
+    manifest: dict = {}
+    label: str | None = None
+    chosen: str | None = None
     if paths["predictions"].is_file() and paths["manifest"].is_file():
         frame = load_saved_predictions(str(paths["predictions"]))
         predictions = frame[frame["regime"] == "one_step"] if "regime" in frame else frame
         manifest = load_manifest(str(paths["manifest"]))
-        metrics = (manifest.get("metrics", {}).get("one_step", {}) or {}).get("xgboost", {})
 
     if predictions is None:
         st.warning(
@@ -127,20 +152,49 @@ def production_panel(state: DashboardState, well_id: str) -> None:
             "one."
         )
     else:
+        best, metrics, baseline = selected_model(manifest, "one_step")
+        if best is None:
+            # 15/9-F-11 lands here: every challenger scored negative skill, so
+            # the deployable answer is the naive one, and the panel should show
+            # its numbers rather than a rejected model's.
+            shown = baseline
+            label = f"{BASELINES['one_step']} (baseline)"
+            st.info(
+                f"**No model beat persistence on {well_id}.** Every candidate "
+                "fitted here scored negative skill against it, so the pipeline "
+                "declined to name a winner. The figures below are the "
+                "baseline's own: tomorrow equals today."
+            )
+            chosen = BASELINES["one_step"]
+        else:
+            shown = metrics
+            label = best
+            chosen = best
+
+        # The parquet holds every candidate, five rows per date. Narrowing
+        # here is what keeps the chart a forecast rather than a sawtooth
+        # between five models.
+        if "model" in predictions.columns:
+            predictions = predictions[predictions["model"] == chosen]
+
         row = st.columns(4)
-        row[0].metric("R2 (hold-out, 1-step)", _fmt(metrics.get("R2"), 3))
-        row[1].metric("MAE", f"{_fmt(metrics.get('MAE'), 2)} Sm3/d")
-        row[2].metric("RMSE", f"{_fmt(metrics.get('RMSE'), 2)} Sm3/d")
-        skill = metrics.get("skill_vs_persistence")
+        row[0].metric("R2 (hold-out, 1-step)", _fmt(shown.get("R2"), 3))
+        row[1].metric("MAE", f"{_fmt(shown.get('MAE'), 2)} Sm3/d")
+        row[2].metric("RMSE", f"{_fmt(shown.get('RMSE'), 2)} Sm3/d")
         row[3].metric(
-            "Skill vs persistence", _fmt(skill, 3),
+            "Skill vs persistence", _fmt(shown.get("skill_vs_persistence"), 3),
             help="Fraction of the naive baseline's squared error removed. "
-                 "Persistence alone scores R2 0.880 here, so this is the number "
-                 "that says whether the model earned its complexity.",
+                 f"Persistence alone scores R2 {_fmt(baseline.get('R2'), 3)} on "
+                 "this well, so this is the number that says whether the model "
+                 "earned its complexity.",
+        )
+        st.caption(
+            f"Metrics shown are **{label}**, one step ahead on the hold-out "
+            f"split from {manifest.get('split_date', 'the split date')}."
         )
 
     st.plotly_chart(
-        charts.forecast_chart(history, predictions, well_id),
+        charts.forecast_chart(history, predictions, well_id, model_label=chosen),
         width="stretch",
         key=f"forecast_{well_id}",
     )
@@ -149,10 +203,19 @@ def production_panel(state: DashboardState, well_id: str) -> None:
             charts.residual_chart(predictions), width="stretch",
             key=f"resid_{well_id}",
         )
+        multi_best, multi_metrics, _ = selected_model(manifest, "multi_step")
+        if multi_best is None:
+            horizon = "No model beat a flat line over a 90-day horizon here."
+        else:
+            horizon = (
+                f"Over a 90-day horizon the best model is {multi_best}, at R2 "
+                f"{_fmt(multi_metrics.get('R2'), 3)} and skill "
+                f"{_fmt(multi_metrics.get('skill_vs_last_value'), 3)} against a "
+                "flat line."
+            )
         st.caption(
             "One-step-ahead: each day is predicted knowing the previous day's "
-            "truth. Multi-step forecasts over a 90-day horizon did not beat a "
-            "flat line on this well."
+            f"truth. {horizon}"
         )
 
 

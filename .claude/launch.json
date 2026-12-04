@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "volve-twin-dashboard",
-      "runtimeExecutable": "C:/Users/user/AppData/Local/Temp/vt/Scripts/streamlit.exe",
+      "runtimeExecutable": "C:/Users/user/OneDrive/Desktop/Energy Asset Digital Twin  Monitoring Platform/.venv/Scripts/streamlit.exe",
       "runtimeArgs": [
         "run",
         "app/main.py",

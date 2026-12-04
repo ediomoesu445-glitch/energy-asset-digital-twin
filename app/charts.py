@@ -130,6 +130,20 @@ def field_production_bars(snapshot: pd.DataFrame) -> go.Figure:
 # --------------------------------------------------------------------------
 
 
+def _one_model_only(predictions: pd.DataFrame | None) -> None:
+    """Reject a frame still holding more than one model's rows."""
+    if predictions is None or predictions.empty:
+        return
+    if "model" not in predictions.columns:
+        return
+    models = sorted(predictions["model"].dropna().unique())
+    if len(models) > 1:
+        raise ValueError(
+            "predictions hold several models and would be drawn as one "
+            f"series: {models}. Narrow to the chosen model first."
+        )
+
+
 def forecast_chart(
     history: pd.DataFrame,
     predictions: pd.DataFrame | None,
@@ -137,8 +151,21 @@ def forecast_chart(
     *,
     time_column: str = "DATEPRD",
     actual_column: str = "BORE_OIL_VOL",
+    model_label: str | None = None,
 ) -> go.Figure:
-    """Actual oil against the saved model's one-step predictions."""
+    """Actual oil against one model's one-step predictions.
+
+    ``predictions`` must already be narrowed to a single model. The saved
+    parquet holds every candidate's rows, five per date, and passing it
+    unfiltered drew a single "forecast" line sawtoothing between five models
+    on each day while the legend named only one of them. That is checked
+    here rather than trusted, because the result looked plausible enough to
+    ship.
+
+    ``model_label`` names the model in the legend. Without it the legend
+    stays generic rather than asserting a model it cannot verify.
+    """
+    _one_model_only(predictions)
     figure = go.Figure()
     if not history.empty:
         figure.add_scatter(
@@ -152,7 +179,11 @@ def forecast_chart(
         figure.add_scatter(
             x=predictions[time_column],
             y=predictions["y_pred"],
-            name="forecast (XGBoost, 1-step)",
+            name=(
+                f"forecast ({model_label}, 1-step)"
+                if model_label
+                else "forecast (1-step)"
+            ),
             mode="lines",
             line={"color": FORECAST_COLOUR, "width": 1.3, "dash": "dot"},
         )
@@ -170,7 +201,12 @@ def forecast_chart(
 
 
 def residual_chart(predictions: pd.DataFrame, *, time_column: str = "DATEPRD") -> go.Figure:
-    """Forecast error over time, so bias is visible rather than averaged away."""
+    """Forecast error over time, so bias is visible rather than averaged away.
+
+    Single-model, for the same reason as :func:`forecast_chart`: residuals
+    from five models interleaved on one date axis describe nothing.
+    """
+    _one_model_only(predictions)
     figure = go.Figure()
     if not predictions.empty:
         residual = predictions["y_true"] - predictions["y_pred"]

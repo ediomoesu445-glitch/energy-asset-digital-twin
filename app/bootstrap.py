@@ -6,9 +6,11 @@ dataset is non-commercial licensed so it is not committed. The bundle built by
 ``scripts/build_serve_bundle.py`` is attached to a GitHub Release instead, and
 this module unpacks it into the clone on first run.
 
-Locally this does nothing at all. If the warehouse and the drilling grid are
+Locally this does nothing at all. If the warehouse and the fitted models are
 already on disk, :func:`ensure_artefacts` returns immediately, so development
-is unaffected and no network call happens.
+is unaffected and no network call happens. The precomputed drilling grid is
+not required for that: a local checkout resamples on demand from the raw
+table, and only a deployed clone depends on the grid being shipped.
 
 Configuration, by environment variable or Streamlit secret:
 
@@ -107,14 +109,50 @@ def _download(url: str, destination: Path) -> int:
 
 
 def artefacts_present() -> bool:
-    """Whether the dashboard already has what it needs on disk."""
+    """Whether the dashboard already has what it needs on disk.
+
+    Three conditions, not one. There must be a warehouse; at least one well
+    must have saved one-step forecasts; and the drilling panel needs either
+    the precomputed grid or the raw table to resample from.
+
+    Testing for the grid alone was wrong: a local checkout has the raw table
+    and no grid, so a perfectly working development machine was told it had
+    "no artefacts on disk" and that its panels would be empty. The grid is a
+    deployment optimisation, not a prerequisite.
+    """
     from src.config import load_settings
 
     settings = load_settings()
     if not settings.paths.warehouse.is_file():
         return False
-    grids = list(settings.paths.processed_dir.glob("drilling_grid_*.parquet"))
-    return bool(grids)
+    if not any(settings.paths.models_dir.glob("*/predictions_one_step.parquet")):
+        return False
+    if list(settings.paths.processed_dir.glob("drilling_grid_*.parquet")):
+        return True
+    return _has_raw_drilling(settings)
+
+
+def _has_raw_drilling(settings) -> bool:
+    """Whether the warehouse still carries the table the grid is built from.
+
+    A slim serve warehouse drops ``drilling_timeseries`` deliberately, so its
+    absence is the signal that the grid must have been shipped instead. If the
+    warehouse cannot be opened to check, say yes: the warehouse and the
+    forecasts are both already there, and re-downloading over a working
+    checkout is the worse failure.
+    """
+    from src.ingestion.warehouse import connect, table_names
+
+    try:
+        con = connect(settings, read_only=True)
+    except Exception:
+        return True
+    try:
+        return "drilling_timeseries" in set(table_names(con))
+    except Exception:
+        return True
+    finally:
+        con.close()
 
 
 @st.cache_resource(show_spinner="Fetching the data bundle (first run only)...")
