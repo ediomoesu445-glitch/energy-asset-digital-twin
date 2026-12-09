@@ -1,0 +1,48 @@
+# docker compose up --build
+#
+# Two services, because the dashboard reads a warehouse that something has to
+# build first. `ingest` is a one-shot job that populates data/processed from
+# data/raw; `dashboard` waits for it to finish and then serves.
+#
+# The dataset is bind-mounted, never copied into the image: Volve is ~416 MB
+# and non-commercial licensed. Put the two source files in ./data/raw first -
+# see README "Getting the data".
+
+services:
+  ingest:
+    build: .
+    image: volve-twin:latest
+    # Overrides the dashboard CMD: build the warehouse, then exit.
+    command: >
+      python -c "from src.ingestion.pipeline import load_all;
+      print(load_all(include_drilling=True))"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+    environment:
+      KERAS_BACKEND: torch
+    restart: "no"
+
+  dashboard:
+    build: .
+    image: volve-twin:latest
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    ports:
+      - "8502:8502"
+    volumes:
+      # Read-only: the dashboard is a read path and should never mutate the
+      # source data or the fitted models.
+      - ./data:/app/data:ro
+      - ./models:/app/models:ro
+    environment:
+      KERAS_BACKEND: torch
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8502/_stcore/health"]
+      interval: 30s
+      timeout: 5s
+      # Generous: first paint loads the warehouse and the XGBoost model.
+      start_period: 120s
+      retries: 3
+    restart: unless-stopped

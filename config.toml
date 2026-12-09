@@ -1,0 +1,27 @@
+# Ingestion configuration. Nothing in src/ hardcodes a path; everything is
+# resolved through src/config.py. Relative paths are resolved against the
+# directory holding this file. Every value can be overridden by an environment
+# variable (see src/config.py: _ENV_OVERRIDES), e.g. VOLVE_WAREHOUSE=...
+
+[paths]
+raw_dir       = "data/raw"
+processed_dir = "data/processed"
+warehouse     = "data/processed/volve.duckdb"
+models_dir    = "models"
+
+[production]
+filename     = "Volve production data.xlsx"
+daily_sheet  = "Daily Production Data"
+monthly_sheet = "Monthly Production Data"
+date_column  = "DATEPRD"
+
+[drilling]
+filename     = "Norway-NA-15_47_9-F-9 A time.csv"
+well_name    = "15/9-F-9 A"
+# NOTE: the header reads "Time s" but the column actually holds ISO-8601
+# UTC timestamps (e.g. 2009-06-27T16:50:29.000Z), not seconds. Set
+# index_kind = "numeric" and index_column = "Measured Depth m" to ingest the
+# depth-indexed export instead.
+index_column = "Time s"
+index_kind   = "datetime"
+chunksize    = 50000

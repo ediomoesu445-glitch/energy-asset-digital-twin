@@ -1,0 +1,54 @@
+# Serve-only dependencies for the Streamlit dashboard.
+#
+# Streamlit Community Cloud searches the entrypoint's directory before the
+# repository root and uses the first dependency file it finds, so this file is
+# what the deployed app installs. The root requirements.txt stays the full
+# development set (training, tests, lint) and is NOT used by the deploy.
+#
+# Why this is a different, much smaller set: the dashboard is a read path. It
+# never fits or runs a model. Forecasts come from predictions_one_step.parquet
+# and metrics from manifest.json; anomaly output comes from scores.parquet and
+# events.csv. Nothing in app/ imports torch, keras, xgboost, prophet or
+# statsmodels, and the only places those appear in the import graph are inside
+# function bodies that the serve path does not call:
+#
+#   keras   - src/forecasting/lstm.py, called from LSTMAutoencoder._build()
+#   xgboost - src/twin/well.py:72, inside SavedForecaster.load(), which
+#             returns None at line 69 when xgboost.ubj is absent
+#
+# Dropped relative to the root file: torch (200-300 MB installed), keras,
+# prophet (pulls a Stan toolchain), statsmodels, missingno, openpyxl, pytest,
+# ruff. That matters because Community Cloud's documented memory ceiling is
+# 690 MB minimum to 2.7 GB maximum, which the full set does not fit.
+#
+# Keep the pins in step with the root requirements.txt when upgrading.
+
+# --- dashboard -------------------------------------------------------------
+streamlit==1.62.0
+plotly==7.0.0
+
+# --- data stack ------------------------------------------------------------
+numpy==2.5.2
+pandas==3.0.5
+
+# --- storage ---------------------------------------------------------------
+# pyarrow is required even though nothing imports it directly: pandas defers
+# to it for pd.read_parquet, which is how every forecast and anomaly artefact
+# is read. Removing it breaks the dashboard at runtime, not at import.
+pyarrow==25.0.1
+duckdb==1.5.5
+
+# --- scikit-learn ----------------------------------------------------------
+# Eagerly imported: src/anomaly/isolation.py and src/features/scaling.py are
+# both reachable from app/ at module scope. scipy arrives as its dependency.
+scikit-learn==1.9.0
+
+# --- plotting --------------------------------------------------------------
+# Eagerly imported via src/anomaly/plots.py, which sits in the import closure
+# of src.anomaly. Only needed because of that re-export, not because the
+# dashboard draws with it (the dashboard uses Plotly).
+matplotlib==3.11.1
+
+# --- config ----------------------------------------------------------------
+pydantic==2.13.4
+python-dotenv==1.2.3

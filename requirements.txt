@@ -1,0 +1,53 @@
+# Energy Asset Digital Twin / Monitoring Platform
+#
+# Target interpreter: Python 3.14 (the machine default).
+#
+#   py -3.14 -m venv .venv
+#   .venv\Scripts\activate
+#   pip install -r requirements.txt
+#
+# Deep learning: TORCH, not TensorFlow. TensorFlow publishes no cp314 wheel, so
+# on this interpreter it simply cannot be installed. torch 2.13.0 has one, and
+# Keras 3 runs on the torch backend, so the LSTM / LSTM-autoencoder code uses
+# the ordinary Keras API and nothing is lost. Set KERAS_BACKEND=torch before
+# the first `import keras`.
+
+# --- core data stack -------------------------------------------------------
+numpy==2.5.2
+pandas==3.0.5
+scipy==1.18.1
+
+# --- I/O and storage -------------------------------------------------------
+openpyxl==3.1.5            # production .xlsx
+pyarrow==25.0.1            # parquet
+duckdb==1.5.5              # analytical query engine over parquet / in-process
+
+# --- forecasting -----------------------------------------------------------
+scikit-learn==1.9.0
+statsmodels==0.15.0        # ARIMA / SARIMAX
+xgboost==3.4.1
+prophet==1.4.0
+
+# --- deep learning: LSTM forecaster + LSTM-autoencoder ---------------------
+torch==2.13.0              # CPU wheel from PyPI; see header note
+keras==3.15.1              # Keras 3 API on the torch backend
+
+# --- dashboard / plotting --------------------------------------------------
+streamlit==1.62.0
+plotly==7.0.0
+matplotlib==3.11.1
+missingno==0.5.2           # missing-data matrices for EDA
+
+# --- config ----------------------------------------------------------------
+pydantic==2.13.4           # typed config / schema validation
+python-dotenv==1.2.3
+
+# --- dev / QA --------------------------------------------------------------
+pytest==9.1.1
+ruff==0.16.4
+
+# --- transitive pins -------------------------------------------------------
+# formulaic (via statsmodels) declares `wrapt>=1.17.0rc1`; the pre-release
+# marker in that specifier lets pip resolve to a release candidate. Hold it
+# to the latest stable so the environment stays reproducible.
+wrapt==2.3.0

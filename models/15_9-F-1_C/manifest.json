@@ -1,0 +1,149 @@
+{
+  "well_id": "15/9-F-1 C",
+  "target": "BORE_OIL_VOL",
+  "split_date": "2015-11-25",
+  "n_train": 597,
+  "n_test": 149,
+  "features": [
+    "ON_STREAM_HRS",
+    "AVG_DOWNHOLE_PRESSURE",
+    "AVG_DOWNHOLE_TEMPERATURE",
+    "AVG_CHOKE_SIZE_P",
+    "AVG_WHP_P",
+    "AVG_WHT_P",
+    "AVG_ANNULUS_PRESS",
+    "BORE_OIL_VOL_lag1",
+    "BORE_OIL_VOL_lag2",
+    "BORE_OIL_VOL_lag3",
+    "BORE_OIL_VOL_lag7",
+    "BORE_OIL_VOL_roll7_mean",
+    "BORE_OIL_VOL_roll7_std",
+    "BORE_OIL_VOL_roll30_mean",
+    "BORE_OIL_VOL_roll30_std",
+    "ON_STREAM_HRS_lag1",
+    "AVG_DOWNHOLE_PRESSURE_lag1",
+    "AVG_DOWNHOLE_TEMPERATURE_lag1",
+    "AVG_CHOKE_SIZE_P_lag1",
+    "AVG_WHP_P_lag1",
+    "AVG_WHT_P_lag1",
+    "AVG_ANNULUS_PRESS_lag1",
+    "uptime"
+  ],
+  "best_one_step": "xgboost",
+  "best_multi_step": "arima",
+  "metrics": {
+    "one_step": {
+      "xgboost": {
+        "n": 149.0,
+        "MAE": 16.46911681004303,
+        "RMSE": 29.544006913407955,
+        "R2": 0.9510781142762935,
+        "skill_vs_persistence": 0.6597272380742916,
+        "MAE_prod": 32.154991162109376,
+        "R2_prod": 0.8194166775912145
+      },
+      "persistence": {
+        "n": 149.0,
+        "MAE": 20.72738255033557,
+        "RMSE": 50.647242277695334,
+        "R2": 0.8562274410480509,
+        "skill_vs_persistence": 0.0,
+        "MAE_prod": 34.754000000000005,
+        "R2_prod": 0.5742251870626228
+      },
+      "lstm": {
+        "n": 149.0,
+        "MAE": 49.318885596829766,
+        "RMSE": 82.86728221113451,
+        "R2": 0.6151153530492823,
+        "skill_vs_persistence": -1.6770383010248282,
+        "MAE_prod": 94.66500076759053,
+        "R2_prod": -0.40088666448923926
+      },
+      "arps": {
+        "n": 149.0,
+        "MAE": 148.23667464892725,
+        "RMSE": 166.08782651334081,
+        "R2": -0.5461086142823619,
+        "skill_vs_persistence": -9.75385056475968,
+        "MAE_prod": 83.15697487137169,
+        "R2_prod": 0.010142578082299125
+      },
+      "prophet": {
+        "n": 149.0,
+        "MAE": 114.80596648641021,
+        "RMSE": 174.64757736186164,
+        "R2": -0.7095803902979301,
+        "skill_vs_persistence": -10.890867094250561,
+        "MAE_prod": 225.9798160473509,
+        "R2_prod": -5.321604870793284
+      }
+    },
+    "multi_step": {
+      "arima": {
+        "n": 180.0,
+        "MAE": 105.29490298509404,
+        "RMSE": 151.76832557325739,
+        "R2": -0.44274096926944195,
+        "skill_vs_last_value": 0.34300454966907945,
+        "MAE_prod": 188.18517646783488,
+        "R2_prod": -3.6698264994661915
+      },
+      "arps": {
+        "n": 180.0,
+        "MAE": 144.67261255611152,
+        "RMSE": 165.36613030096743,
+        "R2": -0.7128495052366166,
+        "skill_vs_last_value": 0.22000251187719522,
+        "MAE_prod": 78.71404667151613,
+        "R2_prod": 0.019845016818050287
+      },
+      "prophet": {
+        "n": 180.0,
+        "MAE": 111.04242256266387,
+        "RMSE": 166.3636250748125,
+        "R2": -0.7335757745323086,
+        "skill_vs_last_value": 0.21056418239210528,
+        "MAE_prod": 207.75862706305537,
+        "R2_prod": -4.632692290173442
+      },
+      "last_value": {
+        "n": 180.0,
+        "MAE": 139.5645,
+        "RMSE": 187.24057305598413,
+        "R2": -1.1959679759467905,
+        "skill_vs_last_value": 0.0,
+        "MAE_prod": 134.52410526315788,
+        "R2_prod": -1.9350354642153316
+      },
+      "xgboost": {
+        "n": 180.0,
+        "MAE": 210.27831644070312,
+        "RMSE": 277.2984687697797,
+        "R2": -3.8163830801290013,
+        "skill_vs_last_value": -1.1932847531860835,
+        "MAE_prod": 194.06170688518722,
+        "R2_prod": -4.405247091805444
+      },
+      "lstm": {
+        "n": 180.0,
+        "MAE": 723.9539069047486,
+        "RMSE": 988.2798808644491,
+        "R2": -60.17669170105702,
+        "skill_vs_last_value": -26.85864473942554,
+        "MAE_prod": 776.025531351568,
+        "R2_prod": -99.66876582826033
+      }
+    }
+  },
+  "versions": {
+    "numpy": "2.5.2",
+    "pandas": "3.0.5",
+    "statsmodels": "0.15.0",
+    "xgboost": "3.4.1",
+    "prophet": "1.4.0",
+    "torch": "2.13.0+cpu",
+    "keras": "3.15.1"
+  },
+  "written_at": "2026-08-31T18:01:08+00:00"
+}

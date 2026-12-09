@@ -1,0 +1,129 @@
+# ---------------------------------------------------------------------------
+# Data. HARD RULE 1: never commit anything in data/, or any file > 50 MB.
+# ---------------------------------------------------------------------------
+data/*
+!data/raw/
+!data/interim/
+!data/processed/
+data/raw/*
+data/interim/*
+data/processed/*
+!data/**/.gitkeep
+
+# Guard: stray dataset files dropped at the repo root (leading / = root only,
+# so small fixtures under tests/ stay trackable).
+/*.csv
+/*.tsv
+/*.xlsx
+/*.xls
+/*.parquet
+/*.feather
+/*.las
+/*.dlis
+/*.db
+/*.sqlite
+/*.sqlite3
+/*.zip
+
+# ---------------------------------------------------------------------------
+# Generated outputs
+# ---------------------------------------------------------------------------
+notebooks/figs/
+
+# ---------------------------------------------------------------------------
+# Model artefacts
+# ---------------------------------------------------------------------------
+models/*
+!models/.gitkeep
+# Fitted models are large binaries and reproducible, so they stay out. Their
+# manifests and Arps parameters are small text and are the part worth reviewing
+# in a diff: metrics, feature list, split date, library versions, qi/Di/b.
+# The directories have to be re-included explicitly - git cannot re-include a
+# file whose parent directory is excluded.
+!models/*/
+models/*/*
+!models/*/manifest.json
+!models/*/arps_auto.json
+# Same reasoning one level down: the anomaly run's event list and detector
+# agreement are small text worth reviewing in a diff. scores.parquet stays
+# ignored - 5 MB of per-bin output, regenerable from the pipeline.
+!models/*/anomaly/
+models/*/anomaly/*
+!models/*/anomaly/events.csv
+!models/*/anomaly/detector_agreement.csv
+*.pkl
+*.joblib
+*.h5
+*.keras
+*.onnx
+*.pt
+*.pth
+*.ubj
+
+# ---------------------------------------------------------------------------
+# Secrets / environment
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+eggs/
+.eggs/
+sdist/
+wheels/
+*.egg-info/
+*.egg
+.installed.cfg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Notebooks
+.ipynb_checkpoints/
+notebooks/*.nbconvert.ipynb
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Logs / scratch
+*.log
+logs/
+scratch/
+tmp/
+
+# ---------------------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*

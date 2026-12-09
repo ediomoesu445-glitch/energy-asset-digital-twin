@@ -1,0 +1,19 @@
+# Normalise line endings: LF in the repository and in the working tree, on
+# every platform. Without this, Windows checkouts get CRLF and every file
+# looks modified when the repo is shared with a Linux or macOS machine.
+* text=auto eol=lf
+
+# Binary formats git must never touch.
+*.png   binary
+*.jpg   binary
+*.pdf   binary
+*.xlsx  binary
+*.xls   binary
+*.parquet binary
+*.duckdb  binary
+*.pkl   binary
+*.joblib binary
+*.keras binary
+*.h5    binary
+*.pt    binary
+*.pth   binary
